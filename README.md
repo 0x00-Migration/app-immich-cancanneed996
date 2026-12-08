@@ -22,8 +22,9 @@ first launch:
 - **Valkey** — job queue for metadata extraction, thumbnails and transcoding,
   again on a private socket.
 - **Immich server v3.4.2** — unmodified upstream build (plus three small
-  patches, see below), running as two processes: `api,maintenance` and
-  `microservices` (the CPU-heavy workers, isolated so uploads stay responsive).
+  patches, see below), running as two processes the way upstream splits its
+  containers: `api` and `microservices` (the CPU-heavy workers, isolated so
+  uploads stay responsive).
 - **SvelteKit web client** — upstream `web/build` output, served by the Immich
   server itself.
 
@@ -46,8 +47,9 @@ desktops.
    names used by the stock FFmpeg that ships with the runtime
    (`libx264`, `libx265`, `libvpx-vp9`).
 2. `server/src/services/metadata.service.ts` — a missing reverse-geocoding
-   data set no longer aborts the microservices bootstrap; geodata is bundled,
-   but the server must survive a damaged copy.
+   data set no longer aborts the microservices bootstrap or leaves the
+   metadata queue paused; geodata is bundled, but the server must survive a
+   damaged copy.
 3. `server/src/repositories/config.repository.ts` — the new-version check
    points at a loopback discard port: the desktop app is offline-first and
    must not reach the public version endpoint.
@@ -60,7 +62,8 @@ the desktop does (`bun --preload .acde/backend/acde-listen.js`, first boot with
 database initialisation and migrations) and verifies:
 
 - web client served at `/` and `GET /api/server/ping`
-- admin sign-up through `/api/auth/admin-sign-up`
+- admin sign-up through `/api/auth/admin-sign-up` and login through
+  `/api/auth/login`
 - photo upload (`POST /api/assets`) and the timeline (`/api/timeline/buckets`)
 - EXIF and thumbnail pipeline (metadata jobs mark the asset processed)
 - album creation and adding assets (`/api/albums`)

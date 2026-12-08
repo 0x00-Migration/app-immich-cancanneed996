@@ -97,7 +97,7 @@ cp "$(realpath "$(command -v valkey-server)")" "$payload/valkey/bin/valkey-serve
 cp "$(realpath "$(command -v ffmpeg)")" "$payload/ffmpeg/bin/ffmpeg"
 cp "$(realpath "$(command -v ffprobe)")" "$payload/ffmpeg/bin/ffprobe"
 cp "$(realpath "$(command -v perl)")" "$payload/perl/bin/perl"
-perl_mm=$(perl -V:version | tr -d "'" | cut -d. -f1-2)
+perl_mm=$(perl -V:version | tr -d "'" | sed 's/^version=//' | cut -d. -f1-2)
 mkdir -p "$payload/perl/lib/x86_64-linux-gnu/perl" "$payload/perl/share/perl"
 cp -a /usr/lib/x86_64-linux-gnu/perl-base "$payload/perl/lib/x86_64-linux-gnu/perl-base"
 cp -a "/usr/lib/x86_64-linux-gnu/perl/$perl_mm" "$payload/perl/lib/x86_64-linux-gnu/perl/$perl_mm"
@@ -124,7 +124,7 @@ collect "$payload/node/bin/node" \
   "$payload/perl/bin/perl" \
   "$payload"/postgres/usr/lib/postgresql/16/bin/* \
   "$payload"/postgres/usr/lib/postgresql/16/lib/*.so*
-find "$payload/perl" -name '*.so' -print0 | xargs -0 -r -n 32 bash -c 'collect "$@"' _
+while IFS= read -r -d '' elf; do collect "$elf"; done < <(find "$payload/perl" -name '*.so' -print0)
 # libc loads the NSS modules with dlopen, which ldd cannot see.
 for so in libnss_files.so.2 libnss_dns.so.2 libnss_compat.so.2 libnsl.so.1 libanl.so.1 libBrokenLocale.so.1; do
   [ -e "$lib/$so" ] && cp -Ln "$lib/$so" "$payload/lib/"
@@ -136,10 +136,17 @@ for pkg in postgresql-16 valkey-server ffmpeg perl; do
 done
 
 step "Fetching static patchelf"
-curl -fsSL --retry 3 -o "$stage/patchelf.tar.gz" \
-  "https://github.com/NixOS/patchelf/releases/download/0.18.0/patchelf-0.18.0-x86_64.tar.gz"
-echo "ce84f2447fb7a8679e58bc54a20dc2b01b37b5802e12c57eece772a6f14bf3f0  $stage/patchelf.tar.gz" |
-  sha256sum -c -
+# The release asset is pinned by checksum; the mirrors only help when the
+# GitHub download endpoint is slow or blocked.
+patchelf_sha=ce84f2447fb7a8679e58bc54a20dc2b01b37b5802e12c57eece772a6f14bf3f0
+fetch_patchelf() {
+  curl -fsSL --retry 2 --connect-timeout 20 --max-time 180 \
+    --speed-limit 1024 --speed-time 30 -o "$stage/patchelf.tar.gz" "$1" &&
+    echo "$patchelf_sha  $stage/patchelf.tar.gz" | sha256sum -c -
+}
+fetch_patchelf "${PATCHELF_URL:-https://github.com/NixOS/patchelf/releases/download/0.18.0/patchelf-0.18.0-x86_64.tar.gz}" ||
+  fetch_patchelf "https://gh-proxy.com/https://github.com/NixOS/patchelf/releases/download/0.18.0/patchelf-0.18.0-x86_64.tar.gz" ||
+  fetch_patchelf "https://ghfast.top/https://github.com/NixOS/patchelf/releases/download/0.18.0/patchelf-0.18.0-x86_64.tar.gz"
 tar -xzOf "$stage/patchelf.tar.gz" ./bin/patchelf > "$runtime/patchelf"
 chmod 755 "$runtime/patchelf"
 

@@ -159,8 +159,9 @@ async function unpack(): Promise<string> {
     await rm(temp, { recursive: true, force: true });
   }
 
-  // Point every bundled program at the bundled glibc loader and libraries so
-  // the app runs the same on glibc distros and on the Nix-based desktop.
+  // Point every bundled program at the bundled glibc loader. Library lookup
+  // goes through LD_LIBRARY_PATH: patchelf rewriting the rpath corrupts large
+  // PIE binaries such as node.
   status = "Preparing the Immich runtime";
   const patcher = join(assets, "patchelf");
   if (!existsSync(patcher)) throw Error("Missing patchelf");
@@ -171,7 +172,6 @@ async function unpack(): Promise<string> {
         ? standardLoader
         : nixLoader;
   if (!interpreter) throw Error("No usable glibc loader found");
-  const rpath = join(root, "lib");
   const targets: string[] = [];
   const add = (path: string) => existsSync(path) && targets.push(path);
   add(join(root, "node/bin/node"));
@@ -181,12 +181,8 @@ async function unpack(): Promise<string> {
   add(join(root, "perl/bin/perl"));
   const pgBin = join(root, "postgres/usr/lib/postgresql/16/bin");
   if (existsSync(pgBin)) for (const name of readdirSync(pgBin)) add(join(pgBin, name));
-  const pgLib = join(root, "postgres/usr/lib/postgresql/16/lib");
-  if (existsSync(pgLib)) for (const name of readdirSync(pgLib)) {
-    if (name.endsWith(".so")) add(join(pgLib, name));
-  }
   for (const target of targets) {
-    await run(patcher, ["--set-interpreter", interpreter, "--set-rpath", rpath, target]).catch(() => {});
+    await run(patcher, ["--set-interpreter", interpreter, target]).catch(() => {});
   }
   await writeFile(join(root, ".ready"), interpreter + "\n");
   for (const name of readdirSync(data)) {
@@ -356,7 +352,7 @@ async function boot() {
     DB_USERNAME: "immich",
     DB_PASSWORD: "immich",
     DB_DATABASE_NAME: "immich",
-    DB_VECTOR_EXTENSION: "vector",
+    DB_VECTOR_EXTENSION: "pgvector",
     REDIS_SOCKET: redisSocket,
     FFMPEG_PATH: join(root, "ffmpeg/bin/ffmpeg"),
     FFPROBE_PATH: join(root, "ffmpeg/bin/ffprobe"),
@@ -371,11 +367,10 @@ async function boot() {
   const listenShim = join(entryDir, "upstream-listen.cjs");
   const main = join(appDir, "dist/main.js");
   status = "Starting Immich and migrating the library database";
-  // The API and the maintenance thread stay responsive; everything CPU heavy
-  // (thumbnails, transcoding, metadata) runs in the second mode of the same
-  // packaged supervisor.
-  run(node, ["--require", listenShim, main], { env: { ...appEnv, IMMICH_WORKERS_INCLUDE: "api,maintenance" }, cwd: appDir }, true);
-  run(node, ["--require", listenShim, main], { env: { ...appEnv, IMMICH_WORKERS_INCLUDE: "microservices" }, cwd: appDir }, true);
+  // Upstream's container split: one worker serves the API, the other runs the
+  // job queues and all CPU heavy work (thumbnails, transcoding, metadata).
+  run(node, ["--require", listenShim, main], { env: { ...appEnv, IMMICH_WORKERS_INCLUDE: "api" }, cwd: appDir }, true);
+  run(node, ["--require", listenShim, main], { env: { ...appEnv, IMMICH_WORKERS_EXCLUDE: "api" }, cwd: appDir }, true);
   for (let i = 0; i < 600 && !stopping; i++) {
     if (await httpPing()) return;
     await delay(500);

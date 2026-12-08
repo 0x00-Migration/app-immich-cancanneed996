@@ -13,17 +13,23 @@ index c0fa6f3..c5e571c 100644
  
      network: {
 diff --git a/server/src/services/metadata.service.ts b/server/src/services/metadata.service.ts
-index 1e968ed..f7c22a2 100644
+index 1e968ed..bcd9304 100644
 --- a/server/src/services/metadata.service.ts
 +++ b/server/src/services/metadata.service.ts
-@@ -167,8 +167,8 @@ export class MetadataService extends BaseService {
+@@ -163,12 +163,13 @@ export class MetadataService extends BaseService {
+     try {
+       await this.jobRepository.pause(QueueName.MetadataExtraction);
+       await this.databaseRepository.withLock(DatabaseLock.GeodataImport, () => this.mapRepository.init());
+-      await this.jobRepository.resume(QueueName.MetadataExtraction);
  
        this.logger.log(`Initialized local reverse geocoder`);
      } catch (error: Error | any) {
 -      this.logger.error(`Unable to initialize reverse geocoding: ${error}`, error?.stack);
 -      throw new Error('Metadata service init failed', { cause: error });
-+      // Reverse geocoding is optional; a missing geodata set must not block the service.
++      // Reverse geocoding is optional; a missing geodata set must not block the queue.
 +      this.logger.warn(`Unable to initialize reverse geocoding: ${error}`, error?.stack);
++    } finally {
++      await this.jobRepository.resume(QueueName.MetadataExtraction);
      }
    }
  

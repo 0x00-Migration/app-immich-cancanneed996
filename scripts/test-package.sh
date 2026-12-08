@@ -58,10 +58,15 @@ echo "checking web frontend"
 api -f http://localhost/ | grep -qi '<!doctype html' || fail "web index"
 
 echo "signing up the admin user"
-token=$(api -f -X POST http://localhost/api/auth/admin-sign-up \
+api -f -X POST http://localhost/api/auth/admin-sign-up \
   -H 'content-type: application/json' \
-  -d '{"email":"admin@acde.local","password":"acde-smoke-pass","name":"Admin"}' |
-  python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])') || fail "sign-up"
+  -d '{"email":"admin@acde.local","password":"acde-smoke-pass","name":"Admin"}' >/dev/null || fail "sign-up"
+
+echo "logging in"
+token=$(api -f -X POST http://localhost/api/auth/login \
+  -H 'content-type: application/json' \
+  -d '{"email":"admin@acde.local","password":"acde-smoke-pass"}' |
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])') || fail "login"
 auth="Authorization: Bearer $token"
 
 echo "uploading a photo"
