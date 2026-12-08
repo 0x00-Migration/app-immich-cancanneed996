@@ -21,20 +21,33 @@ env:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
       - name: Install acdev
         run: |
           curl -fsSL "$ACDEV_DIST/install.sh" | sh -s -- --version "$ACDEV_VERSION" --no-modify-path
           echo "$HOME/.acdev/bin" >> "$GITHUB_PATH"
       - run: acdev --version
+      # PostgreSQL/Valkey/FFmpeg/Perl ship inside the runtime; the runner only
+      # provides the apt packages that scripts/package-runtime.sh stages from.
+      - name: Install runtime source packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-16 postgresql-16-pgvector valkey unzip
+      - name: Package the Immich runtime
+        run: bash scripts/package-runtime.sh
       - run: bun install --frozen-lockfile
       - run: acdev check --platform linux
       - run: acdev build
+      - name: Smoke-test the packaged backend
+        run: bash scripts/test-package.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-${{ github.sha }}

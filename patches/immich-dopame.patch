@@ -1,0 +1,56 @@
+diff --git a/server/src/repositories/config.repository.ts b/server/src/repositories/config.repository.ts
+index c0fa6f3..c5e571c 100644
+--- a/server/src/repositories/config.repository.ts
++++ b/server/src/repositories/config.repository.ts
+@@ -355,7 +355,8 @@ const getEnv = (): EnvData => {
+     licensePublicKey: isProd ? productionKeys : stagingKeys,
+ 
+     versionCheck: {
+-      url: isProd ? 'https://version.immich.cloud/version' : 'https://version.dev.immich.cloud/version',
++      // Dopame is offline-first: fail fast instead of reaching the public version endpoint.
++      url: 'http://127.0.0.1:9/version',
+     },
+ 
+     network: {
+diff --git a/server/src/services/metadata.service.ts b/server/src/services/metadata.service.ts
+index 1e968ed..f7c22a2 100644
+--- a/server/src/services/metadata.service.ts
++++ b/server/src/services/metadata.service.ts
+@@ -167,8 +167,8 @@ export class MetadataService extends BaseService {
+ 
+       this.logger.log(`Initialized local reverse geocoder`);
+     } catch (error: Error | any) {
+-      this.logger.error(`Unable to initialize reverse geocoding: ${error}`, error?.stack);
+-      throw new Error('Metadata service init failed', { cause: error });
++      // Reverse geocoding is optional; a missing geodata set must not block the service.
++      this.logger.warn(`Unable to initialize reverse geocoding: ${error}`, error?.stack);
+     }
+   }
+ 
+diff --git a/server/src/utils/media.ts b/server/src/utils/media.ts
+index 5a88448..2bece38 100644
+--- a/server/src/utils/media.ts
++++ b/server/src/utils/media.ts
+@@ -414,7 +414,21 @@ export class BaseConfig implements VideoCodecSWConfig {
+   }
+ 
+   getVideoCodec(): string {
+-    return this.config.targetVideoCodec;
++    // Dopame ships stock FFmpeg, which names these encoders differently.
++    switch (this.config.targetVideoCodec) {
++      case VideoCodec.H264: {
++        return 'libx264';
++      }
++      case VideoCodec.Hevc: {
++        return 'libx265';
++      }
++      case VideoCodec.Vp9: {
++        return 'libvpx-vp9';
++      }
++      default: {
++        return this.config.targetVideoCodec;
++      }
++    }
+   }
+ 
+   getBFrames() {
