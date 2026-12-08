@@ -60,7 +60,7 @@ payload=$stage/payload
 mkdir -p "$payload"/glibc "$payload"/lib "$payload"/licenses
 mkdir -p "$payload"/node/bin "$payload"/valkey/bin "$payload"/ffmpeg/bin "$payload"/perl/bin
 mkdir -p "$payload"/postgres/usr/lib/postgresql/16/bin "$payload"/postgres/usr/lib/postgresql/16/lib
-mkdir -p "$payload"/postgres/usr/share
+mkdir -p "$payload"/postgres/usr/share/postgresql
 mkdir -p "$payload"/immich-build/www
 
 node_bin=$(realpath "$(command -v node)")
