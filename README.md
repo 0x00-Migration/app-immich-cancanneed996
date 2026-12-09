@@ -12,6 +12,22 @@ runs locally on the device without network access.
 Immich is licensed under AGPL-3.0. See [LICENSE](./LICENSE). Upstream credit:
 [Immich](https://immich.app) by FUTO / Alex Tran and the Immich contributors.
 
+## Screenshots
+
+All features verified end-to-end on Dopame OS:
+
+| Timeline | Photo viewer with EXIF |
+| --- | --- |
+| ![Timeline](./docs/screenshots/timeline.png) | ![EXIF viewer](./docs/screenshots/viewer-exif.png) |
+
+| Albums | Anonymous sharing |
+| --- | --- |
+| ![Album](./docs/screenshots/album.png) | ![Share](./docs/screenshots/share.png) |
+
+| Admin: user management |
+| --- |
+| ![Admin users](./docs/screenshots/admin-users.png) |
+
 ## What was changed, and why
 
 The upstream deployment is a docker-compose stack with four containers
