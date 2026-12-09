@@ -18,7 +18,81 @@
   "backend": {
     "entry": "server.ts",
     "port": 3000,
-    "files": ["runtime", "upstream-listen.cjs"]
+    "files": ["runtime", "upstream-listen.cjs", "actions.js"]
   },
+  // Agent actions (总管) are registered by actions.js inside the Immich page,
+  // so they use the signed-in session. Read-only actions are annotated; the
+  // mutating ones (create_album, add_photo, open_route) drive the same APIs
+  // and UI the user drives.
+  "actions": [
+    {
+      "name": "get_status",
+      "description": "返回 Immich 服务状态：后端是否就绪、启动阶段、失败原因，以及当前窗口是否已登录。",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "annotations": { "readOnly": true }
+    },
+    {
+      "name": "library_stats",
+      "description": "返回照片库统计：照片与视频数量、存储占用字节数、相册数量和用户数量（后两项需要管理员会话）。",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "annotations": { "readOnly": true }
+    },
+    {
+      "name": "list_albums",
+      "description": "列出当前用户可见的全部相册，含相册 id、名称、资源数与是否已有共享链接。",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+      "annotations": { "readOnly": true }
+    },
+    {
+      "name": "search_assets",
+      "description": "按原始文件名关键字搜索照片/视频，返回最多 20 条匹配的 id、文件名、类型与拍摄时间。",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "query": { "type": "string", "description": "文件名关键字，例如 photo1" } },
+        "required": ["query"],
+        "additionalProperties": false
+      },
+      "annotations": { "readOnly": true }
+    },
+    {
+      "name": "create_album",
+      "description": "创建一个新相册并返回其 id 与名称（需要已登录）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": { "name": { "type": "string", "description": "相册名称" } },
+        "required": ["name"],
+        "additionalProperties": false
+      },
+      "annotations": { "readOnly": false }
+    },
+    {
+      "name": "add_photo",
+      "description": "上传一张 JPEG/PNG 照片（base64 编码）到照片库并返回资产 id（需要已登录）。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fileName": { "type": "string", "description": "文件名，例如 agent-photo.jpg" },
+          "dataBase64": { "type": "string", "description": "文件内容的 base64 编码" },
+          "fileCreatedAt": { "type": "string", "description": "ISO 8601 拍摄时间，可选，默认当前时间" }
+        },
+        "required": ["fileName", "dataBase64"],
+        "additionalProperties": false
+      },
+      "annotations": { "readOnly": false }
+    },
+    {
+      "name": "open_route",
+      "description": "在应用窗口中打开一个 Immich 页面，例如 /photos、/albums、/admin/users。",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "route": { "type": "string", "description": "应用内路径，必须以 / 开头，例如 /photos" }
+        },
+        "required": ["route"],
+        "additionalProperties": false
+      },
+      "annotations": { "readOnly": false }
+    }
+  ],
   "capabilities": {}
 }

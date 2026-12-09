@@ -115,6 +115,11 @@ const entryDir = (() => {
   return dirname(fileURLToPath(import.meta.url));
 })();
 const assets = join(entryDir, "runtime");
+// The agent actions are registered from inside the Immich page, so they run
+// in the app's own origin and session. The platform module acde:actions is
+// absent in a plain browser, which makes actions.js a silent no-op there.
+const actionsScript = join(entryDir, "actions.js");
+const actionsTag = '<script type="module" src="/__dopame/actions.js"></script>';
 
 async function listRuntimeParts(): Promise<string[]> {
   const digest = (await readFile(join(assets, "runtime.sha256"), "utf8")).trim();
@@ -395,6 +400,7 @@ async function joinServices() {
       await writeFile(owner + ".tmp", upstreamSocket);
       await rename(owner + ".tmp", owner);
       ready = true;
+      status = "Running";
       return;
     }
     if (claim.status !== 1) throw Error("Could not lock Immich services");
@@ -437,6 +443,19 @@ const server = createServer((req, res) => {
     res.end(JSON.stringify({ ready, failure, status }));
     return;
   }
+  if (req.url === "/__dopame/actions.js") {
+    readFile(actionsScript).then(
+      (body) => {
+        res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
+        res.end(body);
+      },
+      () => {
+        res.writeHead(404);
+        res.end();
+      },
+    );
+    return;
+  }
   const path = (req.url || "/").split("?")[0];
   if (!ready && req.method === "GET" && (path === "/" || (req.headers.accept || "").includes("text/html"))) {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
@@ -448,14 +467,43 @@ const server = createServer((req, res) => {
     res.end();
     return;
   }
+  // Uncompressed HTML lets the proxy add the actions script tag; everything
+  // else is streamed through untouched.
+  const headers = { ...req.headers, host: "acde.local" };
+  delete headers["accept-encoding"];
   const proxy = request(
     {
       socketPath: proxySocket,
       method: req.method,
       path: req.url,
-      headers: { ...req.headers, host: "acde.local" },
+      headers,
     },
     (reply) => {
+      const contentType = String(reply.headers["content-type"] || "");
+      if (req.method === "GET" && contentType.includes("text/html") && !reply.headers["content-encoding"]) {
+        const chunks: Buffer[] = [];
+        reply.on("data", (chunk: Buffer) => chunks.push(chunk));
+        reply.on("end", () => {
+          let body = Buffer.concat(chunks).toString("utf8");
+          if (body.includes("</head>")) {
+            body = body.replace("</head>", actionsTag + "</head>");
+          } else {
+            body = actionsTag + body;
+          }
+          const outHeaders: Record<string, any> = { ...reply.headers };
+          delete outHeaders["content-length"];
+          delete outHeaders["transfer-encoding"];
+          outHeaders["content-length"] = Buffer.byteLength(body);
+          outHeaders["cache-control"] = "no-store";
+          res.writeHead(reply.statusCode ?? 502, outHeaders);
+          res.end(body);
+        });
+        reply.on("error", () => {
+          if (!res.headersSent) res.writeHead(502);
+          res.end();
+        });
+        return;
+      }
       res.writeHead(reply.statusCode ?? 502, reply.headers);
       reply.pipe(res);
     },
