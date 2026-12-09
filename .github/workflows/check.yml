@@ -15,7 +15,9 @@ concurrency:
 env:
   # Star Hunter ships the fixed 1.2.3 build (ces.10) from the ces channel: the
   # app backend (server.ts) runs on Bun. When changing it, run `acdev sdk
-  # update` with that acdev so .acde-sdk/ matches.
+  # update` with that acdev so .acde-sdk/ matches. The channel directory is
+  # pinned in the install step because the top-level install.sh now defaults
+  # to a newer ces build; ACDEV_DIST stays the base the installer appends to.
   ACDEV_VERSION: 1.2.3-ces.10
   ACDEV_DIST: https://dl.0x00.community/ces/acdev
 
@@ -33,7 +35,7 @@ jobs:
           node-version: 24.22.1
       - name: Install acdev
         run: |
-          curl -fsSL "$ACDEV_DIST/install.sh" | sh -s -- --version "$ACDEV_VERSION" --no-modify-path
+          curl -fsSL "$ACDEV_DIST/ces-10/install.sh" | sh -s -- --version "$ACDEV_VERSION" --no-modify-path
           echo "$HOME/.acdev/bin" >> "$GITHUB_PATH"
       - run: acdev --version
       # PostgreSQL/Valkey/FFmpeg/Perl ship inside the runtime; the runner only
